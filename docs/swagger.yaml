@@ -1,0 +1,331 @@
+openapi: 3.0.3
+info:
+  title: SureChigai API
+  version: 1.0.0
+  description: |
+    API for SureChigai — messages and user profile operations (Google auth + session JWTs).
+servers:
+  - url: http://localhost:3000
+    description: Local dev
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    UserData:
+      type: object
+      properties:
+        useruuid:
+          type: string
+          format: uuid
+          description: Full user UUID (primary identifier)
+        name:
+          type: string
+          description: Username
+        x:
+          type: string
+          nullable: true
+          description: Optional arbitrary field x
+        github:
+          type: string
+          nullable: true
+          description: GitHub account or handle
+        email:
+          type: string
+          format: email
+          nullable: true
+          description: Email address
+      required:
+        - useruuid
+
+    MessageRef:
+      type: object
+      properties:
+        messageId:
+          type: string
+          description: Message UUID
+        useruuid:
+          type: string
+          format: uuid
+          description: Owner user UUID
+        shortUuid:
+          type: string
+          description: Short user identifier (6 chars)
+        receivedAt:
+          type: string
+          format: date-time
+          description: When this message was received
+      required:
+        - messageId
+        - useruuid
+        - receivedAt
+
+    MessagesResponse:
+      type: array
+      items:
+        $ref: '#/components/schemas/MessageRef'
+
+    CreateMessageRequest:
+      type: object
+      properties:
+        message:
+          type: string
+      required:
+        - message
+
+    CreateMessageResponse:
+      type: object
+      properties:
+        useruuid:
+          type: string
+          format: uuid
+        messageId:
+          type: string
+      required:
+        - useruuid
+        - messageId
+
+    MeRequest:
+      type: object
+      properties:
+        username:
+          type: string
+        x:
+          type: string
+          nullable: true
+        github:
+          type: string
+          nullable: true
+        email:
+          type: string
+          format: email
+          nullable: true
+      required:
+        - username
+
+    MeResponse:
+      type: object
+      properties:
+        username:
+          type: string
+        x:
+          type: string
+          nullable: true
+        github:
+          type: string
+          nullable: true
+        email:
+          type: string
+          format: email
+          nullable: true
+      required:
+        - username
+
+    AuthGoogleRequest:
+      type: object
+      properties:
+        idToken:
+          type: string
+        username:
+          type: string
+        x:
+          type: string
+        github:
+          type: string
+        email:
+          type: string
+          format: email
+        message:
+          type: string
+      required:
+        - idToken
+
+    AuthGoogleResponse:
+      type: object
+      properties:
+        useruuid:
+          type: string
+        shortUuid:
+          type: string
+        sessionToken:
+          type: string
+      required:
+        - useruuid
+        - shortUuid
+        - sessionToken
+
+paths:
+  /messages:
+    get:
+      summary: Get message references for one or more short user IDs
+      description: |
+        Retrieve message identifiers and received timestamps for the given short user identifiers.
+        This endpoint returns an array of message references (messageId, useruuid, shortUuid, receivedAt).
+      tags:
+        - Messages
+      parameters:
+        - name: short_useruuid
+          in: query
+          description: "Array of short user UUIDs (short identifiers). Example: abc123"
+          required: false
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              type: string
+      responses:
+        '200':
+          description: Array of message references
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessagesResponse'
+              examples:
+                sample:
+                  value:
+                    - messageId: "33333333-3333-3333-3333-333333333333"
+                      useruuid: "11111111-1111-1111-1111-111111111111"
+                      shortUuid: "abc123"
+                      receivedAt: "2025-11-05T12:34:56Z"
+                    - messageId: "44444444-4444-4444-4444-444444444444"
+                      useruuid: "22222222-2222-2222-2222-222222222222"
+                      shortUuid: "def456"
+                      receivedAt: "2025-11-05T12:35:10Z"
+
+  /message:
+    put:
+      summary: Create a message for the authenticated user
+      description: Authenticated endpoint. The user is identified by session token or Google ID token.
+      tags:
+        - Messages
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMessageRequest'
+            example:
+              message: "This is a new message"
+      responses:
+        '200':
+          description: The created message id with the user's uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateMessageResponse'
+              examples:
+                created:
+                  value:
+                    useruuid: "11111111-1111-1111-1111-111111111111"
+                    messageId: "33333333-3333-3333-3333-333333333333"
+        '401':
+          description: Unauthorized
+
+  /me:
+    post:
+      summary: Register a new user (legacy)
+      description: Create a new user record. Prefer POST /auth/google for Google-only flow.
+      tags:
+        - Me
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeRequest'
+            example:
+              username: "alice"
+              x: "some value"
+              github: "alice-gh"
+              email: "alice@example.com"
+      responses:
+        '201':
+          description: Created user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeResponse'
+              examples:
+                created:
+                  value:
+                    username: "alice"
+                    x: "some value"
+                    github: "alice-gh"
+                    email: "alice@example.com"
+
+    put:
+      summary: Update the authenticated user's profile
+      description: Update fields for the currently authenticated user. Authentication required.
+      tags:
+        - Me
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeRequest'
+            example:
+              username: "alice"
+              x: "updated value"
+              github: "alice-gh"
+              email: "alice@newdomain.com"
+      responses:
+        '200':
+          description: Updated user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeResponse'
+              examples:
+                updated:
+                  value:
+                    username: "alice"
+                    x: "updated value"
+                    github: "alice-gh"
+                    email: "alice@newdomain.com"
+        '401':
+          description: Unauthorized
+
+  /auth/google:
+    post:
+      summary: Login or register using Google ID token
+      description: |
+        Client posts a Google ID token obtained via Google Sign-In. Server verifies the token,
+        creates or updates the user, and returns a session token for subsequent requests.
+      tags:
+        - Auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthGoogleRequest'
+            example:
+              idToken: "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9..."
+              username: "alice"
+              x: "some value"
+              github: "alice-gh"
+              email: "alice@example.com"
+              message: "Initial hello"
+      responses:
+        '200':
+          description: Existing user logged in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthGoogleResponse'
+        '201':
+          description: New user created and logged in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthGoogleResponse'
+
+security: []

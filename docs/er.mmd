@@ -1,0 +1,38 @@
+%% ER図 (Mermaid)
+%% 生成日: 2025-11-05
+%% 想定: `uuid` は実際には UUID (例: varchar(36)) を使うが、要望の "uuid(6bit)" に合わせて短い識別子を別カラムで示しています。
+
+erDiagram
+	%% テーブル定義
+	USERS {
+		varchar uuid PK "主キー: UUID (例: varchar(36))"
+		char(6) short_uuid "短縮ID (uuid(6bit) の意図に準拠)"
+	}
+
+	USERDATA {
+		varchar uuid PK "主キー: UUID"
+		varchar user_uuid FK "外部キー -> USERS.uuid"
+		varchar name "ユーザ名"
+        varchar x "任意フィールド (x?)"
+		varchar github "任意: GitHub アカウント"
+		varchar email "任意: メールアドレス"
+	}
+
+	MESSAGES {
+		varchar uuid PK "主キー: UUID"
+		varchar user_uuid FK "外部キー -> USERS.uuid"
+		text message "メッセージ本文"
+	}
+
+	%% リレーション
+	%% USERS と USERDATA は 1:1 と仮定
+	USERS ||--|| USERDATA : has
+
+	%% USERS と MESSAGES は 1:N (ユーザは複数のメッセージを持つ)
+	USERS ||--o{ MESSAGES : "writes / has"
+
+%% Notes:
+%% - フィールド名末尾の `?` は NULL/任意を意味します（Mermaid の仕様では型注釈として残しています）。
+%% - 必要なら `user_uuid` を `user-uuid` のようにハイフンで命名することもできますが、一般的に DB カラム名はアンダースコアを推奨します。
+%% - Mermaid を使ってレンダリングするには、例えば GitLab/GitHub の Markdown、あるいは mermaid CLI/VS Code 拡張を利用してください。
+
